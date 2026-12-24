@@ -574,15 +574,14 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
    *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
    *  - params.issuerDid              : DID of the issuer
    *  - params.verificationMethodId   : Verifcation Method of Issuer
-   *  - params.checkStatus            : Optional, default true. If false, the credential status is not
-   *                                    checked on the blockchain and result.statusResult is not set
+   *  - params.credentialStatusCheck  : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
    * @returns {Promise<object>}
    */
   public async verify(params: {
     credential: IVerifiableCredential;
     issuerDid: string;
     verificationMethodId: string;
-    checkStatus?: boolean;
+    credentialStatusCheck?: boolean;
   }): Promise<object> {
     if (!params.credential) {
       throw new Error('HID-SSI-SDK:: params.credential is required to verify credential');
@@ -637,7 +636,7 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
       documentLoader,
     });
 
-    if (params.checkStatus !== false) {
+    if (params.credentialStatusCheck !== false) {
       const statusCheck = await that.checkCredentialStatus({ credentialId: params.credential.id });
       result.statusResult = statusCheck;
     }

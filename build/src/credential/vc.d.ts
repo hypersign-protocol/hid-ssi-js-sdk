@@ -95,15 +95,14 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
      *  - params.issuerDid              : DID of the issuer
      *  - params.verificationMethodId   : Verifcation Method of Issuer
-     *  - params.checkStatus            : Optional, default true. If false, the credential status is not
-     *                                    checked on the blockchain and result.statusResult is not set
+     *  - params.credentialStatusCheck  : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
      */
     verify(params: {
         credential: IVerifiableCredential;
         issuerDid: string;
         verificationMethodId: string;
-        checkStatus?: boolean;
+        credentialStatusCheck?: boolean;
     }): Promise<object>;
     /**
      * Resolves credential status from Hypersign Blokchain
