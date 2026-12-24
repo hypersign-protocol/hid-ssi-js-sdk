@@ -328,20 +328,14 @@ class HypersignBJJVerifiableCredential {
             if (params.registerCredential == undefined) {
                 params.registerCredential = true;
             }
-            // const { didDocument: signerDidDoc } = await this.hsDid.resolve({ did: params.issuerDid });
-            let signerDidDoc;
-            if (params.issuerDidDoc) {
-                console.log('Got issuerDID doc so no need to resolve');
-                signerDidDoc = params.issuerDidDoc;
-            }
-            else {
-                console.log('Did not get issuerDID doc, need to resolve');
-                signerDidDoc = (yield this.hsDid.resolve({ did: params.issuerDid })).didDocument;
-            }
+            const signerDidDoc = (params.issuerDidDoc ? params.issuerDidDoc : (yield this.hsDid.resolve({ did: params.issuerDid })).didDocument);
             if (signerDidDoc === null || signerDidDoc === undefined)
                 throw new Error('HID-SSI-SDK:: Error: Could not resolve issuerDid = ' + params.issuerDid);
+            if (!Array.isArray(signerDidDoc.verificationMethod)) {
+                throw new Error('HID-SSI-SDK:: Error: Issuer DID document does not contain verification methods');
+            }
             const publicKeyId = params.verificationMethodId;
-            const publicKeyVerMethod = signerDidDoc['verificationMethod'].find((x) => x.id == publicKeyId);
+            const publicKeyVerMethod = signerDidDoc.verificationMethod.find((x) => x.id == publicKeyId);
             if (!publicKeyVerMethod) {
                 throw new Error('HID-SSI-SDK:: Error: Could not find verification method for id = ' + params.verificationMethodId);
             }
@@ -380,15 +374,9 @@ class HypersignBJJVerifiableCredential {
                 verificationMethodId: params.verificationMethodId,
                 publicKeyMultibase: publicKeyVerMethod.publicKeyMultibase,
             });
-            let issuerDID;
-            if (params.issuerDidDoc) {
-                console.log('Got issuerDID doc so no need to resolve');
-                issuerDID = params.issuerDidDoc;
-            }
-            else {
-                console.log('Did not get issuerDID doc, need to resolve');
-                issuerDID = (yield this.hsDid.resolve({ did: params.credential.issuer })).didDocument;
-            }
+            const issuerDID = (params.issuerDidDoc
+                ? params.issuerDidDoc
+                : (yield this.hsDid.resolve({ did: params.credential.issuer })).didDocument);
             if (issuerDID === null || issuerDID === undefined)
                 throw new Error('Could not resolve issuerDid = ' + params.credential.issuer);
             const credIssuerDidDoc = issuerDID;
@@ -431,12 +419,12 @@ class HypersignBJJVerifiableCredential {
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
      *  - params.issuerDid              : DID of the issuer
      *  - params.verificationMethodId   : Verifcation Method of Issuer
-     *  - params.checkStatus            : Optional, default true. If false, the credential status is not
-     *                                    checked on the blockchain and result.statusResult is not set
+     *  - params.credentialStatusCheck     : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
      */
     verify(params) {
         return __awaiter(this, void 0, void 0, function* () {
+            const checkCredentialStatus = params.credentialStatusCheck === undefined ? true : params.credentialStatusCheck;
             if (!params.credential) {
                 throw new Error('HID-SSI-SDK:: params.credential is required to verify credential');
             }
@@ -488,7 +476,7 @@ class HypersignBJJVerifiableCredential {
                 suite,
                 documentLoader,
             });
-            if (params.checkStatus !== false) {
+            if (checkCredentialStatus) {
                 const statusCheck = yield thats.checkCredentialStatus({ credentialId: params.credential.id });
                 result.statusResult = statusCheck;
             }
@@ -709,6 +697,7 @@ class HypersignBJJVerifiableCredential {
     generateSeletiveDisclosure(param) {
         var _a;
         return __awaiter(this, void 0, void 0, function* () {
+            const checkCredentialStatus = param.checkCredentialStatus === undefined ? true : param.checkCredentialStatus;
             if (!param.verifiableCredential) {
                 throw new Error('HID-SSI-SDK:: verifiableCredential is required');
             }
@@ -736,6 +725,7 @@ class HypersignBJJVerifiableCredential {
                 credential: param.verifiableCredential,
                 issuerDid: param.issuerDid,
                 verificationMethodId: param.verificationMethodId,
+                credentialStatusCheck: checkCredentialStatus,
             });
             if (!verifyCredential.verified == true) {
                 throw new Error('proofDocument cannot be verified');
