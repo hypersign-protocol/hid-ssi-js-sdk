@@ -91,6 +91,8 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
      *  - params.issuerDid              : DID of the issuer
      *  - params.verificationMethodId   : Verifcation Method of Issuer
+     *  - params.checkStatus            : Optional, default true. If false, the credential status is not
+     *                                    checked on the blockchain and result.statusResult is not set
      * @returns {Promise<object>}
      */
     verify(params: {
@@ -98,6 +100,7 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
         issuerDid?: string;
         issuerDidDocument?: Did;
         verificationMethodId: string;
+        checkStatus?: boolean;
     }): Promise<any>;
     /**
      * Resolves credential status from Hypersign Blokchain

@@ -66,6 +66,7 @@ export interface ICredentialMethods {
         credential: IVerifiableCredential;
         issuerDid: string;
         verificationMethodId: string;
+        checkStatus?: boolean;
     }): Promise<object>;
     updateCredentialStatus(params: {
         credentialStatus: CredentialStatus;
