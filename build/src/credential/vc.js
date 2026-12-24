@@ -403,7 +403,7 @@ class HypersignVerifiableCredential {
             /// for that we will call RegisterCredentialStatus RPC
             //  Let us generate credentialHash first
             // generating hash using merkelroot hash
-            const merkelizerObj = yield Merklizer.merklizeJSONLD(JSON.stringify(params.credential), {
+            const merkelizerObj = yield Merklizer.merklizeJSONLD(JSON.stringify(utils_1.default.toMerklizableCredential(params.credential)), {
                 documentLoader,
             });
             let credentialHash = yield merkelizerObj.mt.root();

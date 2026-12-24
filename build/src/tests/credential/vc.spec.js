@@ -758,6 +758,53 @@ describe('Verifiable Credential Opearations', () => {
         //   });
         // });
     });
+    describe('Self-signed credential (issuer DID is also the subject DID)', function () {
+        let selfSignedCredential;
+        let selfSignedVC;
+        it('should be able to generate a self-signed credential for a schema', function () {
+            return __awaiter(this, void 0, void 0, function* () {
+                const tempCredentialBody = Object.assign({}, credentialBody);
+                tempCredentialBody.schemaId = schemaId;
+                tempCredentialBody.subjectDid = didDocId;
+                tempCredentialBody.issuerDid = didDocId;
+                tempCredentialBody['expirationDate'] = new Date('12/11/2027').toString();
+                tempCredentialBody.fields = { name: 'self signed' };
+                selfSignedCredential = yield hypersignVC.generate(tempCredentialBody);
+                (0, chai_1.expect)(selfSignedCredential).to.be.a('object');
+                (0, chai_1.expect)(selfSignedCredential.issuer).to.be.equal(didDocId);
+                (0, chai_1.expect)(selfSignedCredential.credentialSubject.id).to.be.equal(didDocId);
+            });
+        });
+        it('should be able to issue a self-signed credential with credential status registered on chain', function () {
+            return __awaiter(this, void 0, void 0, function* () {
+                const tempIssueCredentialBody = Object.assign({}, issueCredentialBody);
+                tempIssueCredentialBody.credential = selfSignedCredential;
+                tempIssueCredentialBody.issuerDid = didDocId;
+                tempIssueCredentialBody.verificationMethodId = verificationMethodId;
+                tempIssueCredentialBody.privateKeyMultibase = privateKeyMultibase;
+                const { signedCredential, credentialStatus, credentialStatusRegistrationResult } = yield hypersignVC.issue(tempIssueCredentialBody);
+                selfSignedVC = signedCredential;
+                (0, chai_1.should)().exist(signedCredential['proof']);
+                (0, chai_1.expect)(signedCredential.issuer).to.be.equal(didDocId);
+                (0, chai_1.expect)(signedCredential.credentialSubject['id']).to.be.equal(didDocId);
+                (0, chai_1.expect)(credentialStatus['issuer']).to.be.equal(didDocId);
+                (0, chai_1.expect)(credentialStatus['credentialMerkleRootHash']).to.match(/^[0-9a-f]{64}$/);
+                (0, chai_1.expect)(credentialStatusRegistrationResult).to.be.a('object');
+                (0, chai_1.expect)(credentialStatusRegistrationResult === null || credentialStatusRegistrationResult === void 0 ? void 0 : credentialStatusRegistrationResult.code).to.be.equal(0);
+            });
+        });
+        it('should be able to verify a self-signed credential', function () {
+            return __awaiter(this, void 0, void 0, function* () {
+                const verificationResult = yield hypersignVC.verify({
+                    credential: selfSignedVC,
+                    issuerDid: didDocId,
+                    verificationMethodId,
+                });
+                (0, chai_1.expect)(verificationResult.verified).to.be.equal(true);
+                (0, chai_1.expect)(verificationResult.statusResult.verified).to.be.equal(true);
+            });
+        });
+    });
 });
 describe('Verifiable Credential Status Opearations', () => {
     describe('#checkCredentialStatus() method to check status of the credential', function () {

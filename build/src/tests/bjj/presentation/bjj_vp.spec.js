@@ -721,3 +721,76 @@ describe('Verifiable Presentation Operataions', () => {
         }));
     });
 });
+describe('Self-signed BJJ credential (issuer DID is also the subject and holder DID)', () => {
+    let selfSignedVC;
+    let selfSignedSd;
+    it('should be able to issue a self-signed credential with credential status registered on chain', () => __awaiter(void 0, void 0, void 0, function* () {
+        const credential = yield hsSdk.vc.bjjVC.generate(Object.assign(Object.assign({}, credentialBody), { schemaId, subjectDid: issuerDid, issuerDid, expirationDate: new Date('12/11/2027').toString(), fields: { name: 'self signed', address: 'random address' } }));
+        const { signedCredential, credentialStatus, credentialStatusRegistrationResult } = yield hsSdk.vc.bjjVC.issue({
+            credential,
+            issuerDid,
+            verificationMethodId: verificationMethod[0].id,
+            privateKeyMultibase: issuerPrivateKeyMultibase,
+            registerCredential: true,
+        });
+        selfSignedVC = signedCredential;
+        (0, chai_1.expect)(signedCredential.issuer).to.be.equal(issuerDid);
+        (0, chai_1.expect)(signedCredential.credentialSubject.id).to.be.equal(issuerDid);
+        (0, chai_1.expect)(credentialStatus.credentialMerkleRootHash).to.match(/^[0-9a-f]{64}$/);
+        (0, chai_1.expect)(credentialStatusRegistrationResult.code).to.be.equal(0);
+    }));
+    it('should be able to verify a self-signed credential including its status', () => __awaiter(void 0, void 0, void 0, function* () {
+        const result = yield hsSdk.vc.bjjVC.verify({
+            credential: JSON.parse(JSON.stringify(selfSignedVC)),
+            issuerDid,
+            verificationMethodId: verificationMethod[0].id,
+        });
+        (0, chai_1.expect)(result.verified).to.be.equal(true);
+        (0, chai_1.expect)(result.statusResult.verified).to.be.equal(true);
+    }));
+    it('should be able to generate a selective disclosure of a self-signed credential', () => __awaiter(void 0, void 0, void 0, function* () {
+        selfSignedSd = yield hsSdk.vc.bjjVC.generateSeletiveDisclosure({
+            verifiableCredential: JSON.parse(JSON.stringify(selfSignedVC)),
+            frame: {
+                type: ['VerifiableCredential', 'TestSchema'],
+                expirationDate: {},
+                issuanceDate: {},
+                issuer: {},
+                credentialSubject: { '@explicit': true, id: {} },
+            },
+            verificationMethodId: verificationMethod[0].id,
+            issuerDid,
+        });
+        (0, chai_1.expect)(selfSignedSd['issuer']).to.be.equal(issuerDid);
+        (0, chai_1.expect)(selfSignedSd['proof'].type).to.be.equal('BabyJubJubSignatureProof2021');
+        (0, chai_1.should)().exist(selfSignedSd['proof'].credentialRoot);
+    }));
+    for (const kind of ['full', 'selective disclosure']) {
+        it(`should be able to sign and verify a presentation of a self-signed ${kind} credential held by the same DID`, () => __awaiter(void 0, void 0, void 0, function* () {
+            const credential = kind === 'full' ? selfSignedVC : selfSignedSd;
+            const presentation = yield hsSdk.vp.bjjVp.generate({
+                verifiableCredentials: [JSON.parse(JSON.stringify(credential))],
+                holderDid: issuerDid,
+            });
+            const signedPresentation = yield hsSdk.vp.bjjVp.sign({
+                presentation,
+                holderDid: issuerDid,
+                verificationMethodId: issuerDidDoc.authentication[0],
+                privateKeyMultibase: issuerPrivateKeyMultibase,
+                challenge: 'abc',
+                domain: 'www.xyz.com',
+            });
+            const verifiedVp = yield hsSdk.vp.bjjVp.verify({
+                signedPresentation,
+                challenge: 'abc',
+                domain: 'www.xyz.com',
+                issuerDid,
+                holderDid: issuerDid,
+                issuerVerificationMethodId: issuerDidDoc.assertionMethod[0],
+                holderVerificationMethodId: issuerDidDoc.authentication[0],
+            });
+            (0, chai_1.expect)(verifiedVp.verified).to.be.equal(true);
+            (0, chai_1.expect)(verifiedVp.results[1].credentialResult[0].verified).to.be.equal(true);
+        }));
+    }
+});

@@ -495,9 +495,12 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
 
     // generating hash using merkelroot hash
 
-    const merkelizerObj = await Merklizer.merklizeJSONLD(JSON.stringify(params.credential), {
-      documentLoader,
-    });
+    const merkelizerObj = await Merklizer.merklizeJSONLD(
+      JSON.stringify(Utils.toMerklizableCredential(params.credential)),
+      {
+        documentLoader,
+      }
+    );
     let credentialHash = await merkelizerObj.mt.root();
     credentialHash = Buffer.from(credentialHash.bytes).toString('hex');
 

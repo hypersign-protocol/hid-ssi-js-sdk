@@ -735,6 +735,55 @@ describe('Verifiable Credential Opearations', () => {
     //   });
     // });
   });
+
+  describe('Self-signed credential (issuer DID is also the subject DID)', function () {
+    let selfSignedCredential;
+    let selfSignedVC: IVerifiableCredential;
+
+    it('should be able to generate a self-signed credential for a schema', async function () {
+      const tempCredentialBody = { ...credentialBody };
+      tempCredentialBody.schemaId = schemaId;
+      tempCredentialBody.subjectDid = didDocId;
+      tempCredentialBody.issuerDid = didDocId;
+      tempCredentialBody['expirationDate'] = new Date('12/11/2027').toString();
+      tempCredentialBody.fields = { name: 'self signed' };
+
+      selfSignedCredential = await hypersignVC.generate(tempCredentialBody);
+      expect(selfSignedCredential).to.be.a('object');
+      expect(selfSignedCredential.issuer).to.be.equal(didDocId);
+      expect(selfSignedCredential.credentialSubject.id).to.be.equal(didDocId);
+    });
+
+    it('should be able to issue a self-signed credential with credential status registered on chain', async function () {
+      const tempIssueCredentialBody = { ...issueCredentialBody };
+      tempIssueCredentialBody.credential = selfSignedCredential;
+      tempIssueCredentialBody.issuerDid = didDocId;
+      tempIssueCredentialBody.verificationMethodId = verificationMethodId;
+      tempIssueCredentialBody.privateKeyMultibase = privateKeyMultibase;
+      const { signedCredential, credentialStatus, credentialStatusRegistrationResult } = await hypersignVC.issue(
+        tempIssueCredentialBody
+      );
+      selfSignedVC = signedCredential;
+
+      should().exist(signedCredential['proof']);
+      expect(signedCredential.issuer).to.be.equal(didDocId);
+      expect(signedCredential.credentialSubject['id']).to.be.equal(didDocId);
+      expect(credentialStatus['issuer']).to.be.equal(didDocId);
+      expect(credentialStatus['credentialMerkleRootHash']).to.match(/^[0-9a-f]{64}$/);
+      expect(credentialStatusRegistrationResult).to.be.a('object');
+      expect(credentialStatusRegistrationResult?.code).to.be.equal(0);
+    });
+
+    it('should be able to verify a self-signed credential', async function () {
+      const verificationResult = await hypersignVC.verify({
+        credential: selfSignedVC,
+        issuerDid: didDocId,
+        verificationMethodId,
+      });
+      expect(verificationResult.verified).to.be.equal(true);
+      expect(verificationResult.statusResult.verified).to.be.equal(true);
+    });
+  });
 });
 
 describe('Verifiable Credential Status Opearations', () => {

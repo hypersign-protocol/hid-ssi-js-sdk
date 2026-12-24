@@ -10,6 +10,32 @@ export default class Utils {
     return exportedKp.publicKeyMultibase;
   }
 
+  /**
+   * Returns a copy of the credential to feed into the iden3 JSON-LD merklizer.
+   *
+   * The W3C credentials context types `issuer` as an IRI (`@type: @id`). When the issuer DID is also
+   * `credentialSubject.id` (a self-signed credential), the subject node ends up with two parents
+   * (`issuer` and `credentialSubject`) and the merklizer throws "multiple parents found".
+   * Expressing the issuer as a plain string literal (`@value`) turns it into a leaf, which keeps the
+   * RDF graph a tree. The merklizer hashes an IRI object and an xsd:string literal of the same value
+   * identically, so the merkle root of every non self-signed credential is unchanged.
+   *
+   * The returned copy is only for hashing: never sign or share it.
+   */
+  public static toMerklizableCredential<T extends { issuer?: unknown }>(credential: T): T {
+    const { issuer } = credential;
+    let issuerId: string | undefined;
+    if (typeof issuer === 'string') {
+      issuerId = issuer;
+    } else if (issuer && typeof issuer === 'object') {
+      issuerId = (issuer as { id?: string }).id;
+    }
+    if (!issuerId) {
+      return credential;
+    }
+    return { ...credential, issuer: { '@value': issuerId } };
+  }
+
   public static checkUrl(url: string) {
     // TODO: check if the url is a valid url
     if (url.charAt(url.length - 1) === '/') {
