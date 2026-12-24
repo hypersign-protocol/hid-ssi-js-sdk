@@ -213,9 +213,11 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
    *  - params.holderDidDocSigned         : DIDdocument of the subject
    *  - params.holderVerificationMethodId : verificationMethodId of holder
    *  - params.issuerDid                  : DID of the issuer
+   *  - params.issuerDidDocuments         : (Optional) DID documents of the credentials' issuers, used instead of the chain lookup (e.g. for DIDs not registered on chain)
    *  - params.issuerVerificationMethodId : verificationMethodId of issuer
    *  - params.domain                     : Optional domain
    *  - params.challenge                  : Random challenge
+   *  - params.credentialStatusCheck      : Check the status of the full (not selectively disclosed) credentials on Hypersign blockchain, default is true (only an explicit false turns it off)
    * @returns {Promise<object>}
    */
   async verify(params: {
@@ -227,6 +229,8 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
     holderDidDocSigned?: JSON;
     holderVerificationMethodId: string; // verificationMethodId of holder for authentication
     issuerVerificationMethodId: string; // verificationMethodId of issuer for assertion
+    issuerDidDocuments?: Array<Did>;
+    credentialStatusCheck?: boolean;
   }): Promise<object> {
     /* eslint-disable */
     const that = this;
@@ -274,11 +278,16 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
     const credentialResult = Array<any>();
 
     const verifiableCredential = params.signedPresentation.verifiableCredential;
+    const resolveOnChain = async (did: string) => (await this.hsDid.resolve({ did })).didDocument;
     for (let i = 0; i < verifiableCredential.length; i++) {
+      // A DID document in params.issuerDidDocuments is used instead of the chain lookup for the DID it belongs to.
+      const issuerDidDocument: Did = await Utils.getDidDocument(
+        Utils.getIssuerId(verifiableCredential[i].issuer) as string,
+        params.issuerDidDocuments,
+        resolveOnChain
+      );
       if (verifiableCredential[i].proof?.type === 'BabyJubJubSignatureProof2021') {
-        const res = await this.hsDid.resolve({ did: verifiableCredential[i].issuer });
-        const didDocument = res.didDocument;
-        const vm = didDocument.verificationMethod.find((x) => x.id == params.issuerVerificationMethodId);
+        const vm = Utils.findVerificationMethod(issuerDidDocument, params.issuerVerificationMethodId);
         const credentailRes = await this.verifyProof(verifiableCredential[i], {
           suite: new BabyJubJubSignatureProof2021({
             key: await BabyJubJubKeys2021.fromKeys({
@@ -294,8 +303,9 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
       } else {
         const credentailRes = await that.vc.bjjVC.verify({
           credential: verifiableCredential[i],
-          issuerDid: verifiableCredential[i].issuer,
+          issuerDidDocument,
           verificationMethodId: verifiableCredential[i].proof?.verificationMethod as string,
+          credentialStatusCheck: params.credentialStatusCheck,
         });
         credentialResult.push(credentailRes);
       }
@@ -303,12 +313,14 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
 
     const { didDocument: holderDID } = resolvedDidDoc;
 
-    const holderDidDoc: Did = holderDID as Did;
+    const holderDidDoc: Did = Utils.assertDidDocumentResolved(holderDID, params.holderDid || holderDID?.id, 'holder');
     const holderPublicKeyId = params.holderVerificationMethodId;
 
-    const holderPublicKeyVerMethod: VerificationMethod = (holderDidDoc.verificationMethod as VerificationMethod[]).find(
-      (x) => x.id == holderPublicKeyId
-    ) as VerificationMethod;
+    const holderPublicKeyVerMethod: VerificationMethod = Utils.findVerificationMethod(
+      holderDidDoc,
+      holderPublicKeyId,
+      'holder'
+    );
 
     const holderController = {
       '@context': DID.CONTROLLER_CONTEXT,

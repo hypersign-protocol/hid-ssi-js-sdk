@@ -89,7 +89,8 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
      * Verfies signed/issued credential
      * @params
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
-     *  - params.issuerDid              : DID of the issuer
+     *  - params.issuerDid              : DID of the issuer, resolved on chain unless params.issuerDidDocument is given
+     *  - params.issuerDidDocument      : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
      *  - params.verificationMethodId   : Verifcation Method of Issuer
      *  - params.credentialStatusCheck     : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
@@ -175,11 +176,22 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
      * @returns {Promise<DeliverTxResponse>}
      */
     registerCredentialStatusTxnBulk(txnMessage: []): Promise<DeliverTxResponse>;
+    /**
+     * Derives a selective disclosure document from a signed credential
+     * @params
+     *  - param.verifiableCredential  : Signed credential
+     *  - param.frame                 : JSON-LD frame of the fields to reveal
+     *  - param.verificationMethodId  : Verification method of the issuer
+     *  - param.issuerDid             : DID of the issuer, resolved on chain unless param.issuerDidDocument is given
+     *  - param.issuerDidDocument     : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
+     *  - param.checkCredentialStatus : Check the status of the credential on Hypersign blockchain first, default is true
+     */
     generateSeletiveDisclosure(param: {
         verifiableCredential: IVerifiableCredential;
         frame: object;
         verificationMethodId: string;
-        issuerDid: string;
+        issuerDid?: string;
+        issuerDidDocument?: Did;
         checkCredentialStatus?: boolean;
     }): Promise<any>;
 }

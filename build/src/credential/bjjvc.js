@@ -412,7 +412,8 @@ class HypersignBJJVerifiableCredential {
      * Verfies signed/issued credential
      * @params
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
-     *  - params.issuerDid              : DID of the issuer
+     *  - params.issuerDid              : DID of the issuer, resolved on chain unless params.issuerDidDocument is given
+     *  - params.issuerDidDocument      : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
      *  - params.verificationMethodId   : Verifcation Method of Issuer
      *  - params.credentialStatusCheck     : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
@@ -435,17 +436,11 @@ class HypersignBJJVerifiableCredential {
             if (!params.issuerDid && !params.issuerDidDocument) {
                 throw new Error('HID-SSI-SDK:: Error: params.issuerDid or params.issuerDidDocument is required to verify credential');
             }
-            let issuerDID;
-            if (params.issuerDid) {
-                const { didDocument } = yield this.hsDid.resolve({ did: params.issuerDid });
-                issuerDID = didDocument;
-            }
-            else {
-                issuerDID = params.issuerDidDocument;
-            }
-            const issuerDidDoc = issuerDID;
+            // A given issuerDidDocument is used instead of the chain lookup, even when issuerDid is given too.
+            const issuerDidDoc = yield utils_1.default.getIssuerDidDocumentForVerify(params, (did) => __awaiter(this, void 0, void 0, function* () { return (yield this.hsDid.resolve({ did })).didDocument; }));
+            const issuerDID = issuerDidDoc;
             const publicKeyId = params.verificationMethodId;
-            const publicKeyVerMethod = issuerDidDoc.verificationMethod.find((x) => x.id == publicKeyId);
+            const publicKeyVerMethod = utils_1.default.findVerificationMethod(issuerDidDoc, publicKeyId);
             const keyPair = yield babyjubjub2021_1.BabyJubJubKeys2021.fromKeys({
                 publicKeyMultibase: publicKeyVerMethod.publicKeyMultibase,
                 options: {
@@ -698,8 +693,17 @@ class HypersignBJJVerifiableCredential {
             return resp;
         });
     }
+    /**
+     * Derives a selective disclosure document from a signed credential
+     * @params
+     *  - param.verifiableCredential  : Signed credential
+     *  - param.frame                 : JSON-LD frame of the fields to reveal
+     *  - param.verificationMethodId  : Verification method of the issuer
+     *  - param.issuerDid             : DID of the issuer, resolved on chain unless param.issuerDidDocument is given
+     *  - param.issuerDidDocument     : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
+     *  - param.checkCredentialStatus : Check the status of the credential on Hypersign blockchain first, default is true
+     */
     generateSeletiveDisclosure(param) {
-        var _a;
         return __awaiter(this, void 0, void 0, function* () {
             const checkCredentialStatus = param.checkCredentialStatus === undefined ? true : param.checkCredentialStatus;
             if (!param.verifiableCredential) {
@@ -711,23 +715,27 @@ class HypersignBJJVerifiableCredential {
             if (!param.verificationMethodId) {
                 throw new Error('HID-SSI-SDK:: verificationMethodId is required');
             }
-            if (!param.issuerDid) {
-                throw new Error('HID-SSI-SDK:: issuerDid is required');
+            if (!param.issuerDid && !param.issuerDidDocument) {
+                throw new Error('HID-SSI-SDK:: issuerDid or issuerDidDocument is required');
             }
             param.frame['@context'] = param.verifiableCredential['@context'];
-            const { didDocument: signerDidDoc } = yield this.hsDid.resolve({ did: param.issuerDid });
-            const credIssuerDidDoc = signerDidDoc;
-            const vm = (_a = credIssuerDidDoc.verificationMethod) === null || _a === void 0 ? void 0 : _a.find((vm) => vm.id == param.verificationMethodId);
+            const credIssuerDidDoc = yield utils_1.default.getIssuerDidDocumentForVerify({
+                credential: param.verifiableCredential,
+                issuerDid: param.issuerDid,
+                issuerDidDocument: param.issuerDidDocument,
+            }, (did) => __awaiter(this, void 0, void 0, function* () { return (yield this.hsDid.resolve({ did })).didDocument; }));
+            const vm = utils_1.default.findVerificationMethod(credIssuerDidDoc, param.verificationMethodId);
             const suite = babyjubjub2021_1.BabyJubJubKeys2021.fromKeys({
                 publicKeyMultibase: vm === null || vm === void 0 ? void 0 : vm.publicKeyMultibase,
                 options: {
                     id: param.verificationMethodId,
-                    controller: param.issuerDid,
+                    controller: credIssuerDidDoc.id,
                 },
             });
             const verifyCredential = yield this.verify({
                 credential: param.verifiableCredential,
-                issuerDid: param.issuerDid,
+                issuerDid: credIssuerDidDoc.id,
+                issuerDidDocument: credIssuerDidDoc,
                 verificationMethodId: param.verificationMethodId,
                 credentialStatusCheck: checkCredentialStatus,
             });

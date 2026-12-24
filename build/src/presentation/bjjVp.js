@@ -165,9 +165,11 @@ class HyperSignBJJVP {
      *  - params.holderDidDocSigned         : DIDdocument of the subject
      *  - params.holderVerificationMethodId : verificationMethodId of holder
      *  - params.issuerDid                  : DID of the issuer
+     *  - params.issuerDidDocuments         : (Optional) DID documents of the credentials' issuers, used instead of the chain lookup (e.g. for DIDs not registered on chain)
      *  - params.issuerVerificationMethodId : verificationMethodId of issuer
      *  - params.domain                     : Optional domain
      *  - params.challenge                  : Random challenge
+     *  - params.credentialStatusCheck      : Check the status of the full (not selectively disclosed) credentials on Hypersign blockchain, default is true (only an explicit false turns it off)
      * @returns {Promise<object>}
      */
     verify(params) {
@@ -211,11 +213,12 @@ class HyperSignBJJVP {
             }
             const credentialResult = Array();
             const verifiableCredential = params.signedPresentation.verifiableCredential;
+            const resolveOnChain = (did) => __awaiter(this, void 0, void 0, function* () { return (yield this.hsDid.resolve({ did })).didDocument; });
             for (let i = 0; i < verifiableCredential.length; i++) {
+                // A DID document in params.issuerDidDocuments is used instead of the chain lookup for the DID it belongs to.
+                const issuerDidDocument = yield utils_1.default.getDidDocument(utils_1.default.getIssuerId(verifiableCredential[i].issuer), params.issuerDidDocuments, resolveOnChain);
                 if (((_a = verifiableCredential[i].proof) === null || _a === void 0 ? void 0 : _a.type) === 'BabyJubJubSignatureProof2021') {
-                    const res = yield this.hsDid.resolve({ did: verifiableCredential[i].issuer });
-                    const didDocument = res.didDocument;
-                    const vm = didDocument.verificationMethod.find((x) => x.id == params.issuerVerificationMethodId);
+                    const vm = utils_1.default.findVerificationMethod(issuerDidDocument, params.issuerVerificationMethodId);
                     const credentailRes = yield this.verifyProof(verifiableCredential[i], {
                         suite: new babyjubjubsignature2021_1.BabyJubJubSignatureProof2021({
                             key: yield babyjubjub2021_1.BabyJubJubKeys2021.fromKeys({
@@ -232,16 +235,17 @@ class HyperSignBJJVP {
                 else {
                     const credentailRes = yield that.vc.bjjVC.verify({
                         credential: verifiableCredential[i],
-                        issuerDid: verifiableCredential[i].issuer,
+                        issuerDidDocument,
                         verificationMethodId: (_b = verifiableCredential[i].proof) === null || _b === void 0 ? void 0 : _b.verificationMethod,
+                        credentialStatusCheck: params.credentialStatusCheck,
                     });
                     credentialResult.push(credentailRes);
                 }
             }
             const { didDocument: holderDID } = resolvedDidDoc;
-            const holderDidDoc = holderDID;
+            const holderDidDoc = utils_1.default.assertDidDocumentResolved(holderDID, params.holderDid || (holderDID === null || holderDID === void 0 ? void 0 : holderDID.id), 'holder');
             const holderPublicKeyId = params.holderVerificationMethodId;
-            const holderPublicKeyVerMethod = holderDidDoc.verificationMethod.find((x) => x.id == holderPublicKeyId);
+            const holderPublicKeyVerMethod = utils_1.default.findVerificationMethod(holderDidDoc, holderPublicKeyId, 'holder');
             const holderController = {
                 '@context': constants_1.DID.CONTROLLER_CONTEXT,
                 id: holderDidDoc.id,

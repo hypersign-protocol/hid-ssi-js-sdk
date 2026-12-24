@@ -3,6 +3,7 @@
  * All rights reserved.
  * Author: Hypermine Core Team
  */
+import { DidDocument as Did } from '../../libs/generated/ssi/did';
 import { IVerifiableCredential } from '../credential/ICredential';
 import { IPresentationMethods, IVerifiablePresentation, IVerifiableUnsignedPresentation } from './IPresentation';
 import HyperSignBJJVP from './bjjVp';
@@ -62,9 +63,11 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
      *  - params.holderDidDocSigned         : DIDdocument of the subject
      *  - params.holderVerificationMethodId : verificationMethodId of holder
      *  - params.issuerDid                  : DID of the issuer
+     *  - params.issuerDidDocuments         : (Optional) DID documents used instead of the chain lookup (e.g. for DIDs not registered on chain): the issuer's, and the controller's when issuerVerificationMethodId belongs to the issuer's controller
      *  - params.issuerVerificationMethodId : verificationMethodId of issuer
      *  - params.domain                     : Optional domain
      *  - params.challenge                  : Random challenge
+     *  - params.credentialStatusCheck      : Check the status of the credentials on Hypersign blockchain, default is true (only an explicit false turns it off)
      * @returns {Promise<object>}
      */
     verify(params: {
@@ -76,6 +79,8 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
         holderDidDocSigned?: JSON;
         holderVerificationMethodId: string;
         issuerVerificationMethodId: string;
+        issuerDidDocuments?: Array<Did>;
+        credentialStatusCheck?: boolean;
     }): Promise<object>;
     /**
      * Sign a new presentation document generated using wallet

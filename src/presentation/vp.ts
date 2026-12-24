@@ -184,9 +184,11 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
    *  - params.holderDidDocSigned         : DIDdocument of the subject
    *  - params.holderVerificationMethodId : verificationMethodId of holder
    *  - params.issuerDid                  : DID of the issuer
+   *  - params.issuerDidDocuments         : (Optional) DID documents used instead of the chain lookup (e.g. for DIDs not registered on chain): the issuer's, and the controller's when issuerVerificationMethodId belongs to the issuer's controller
    *  - params.issuerVerificationMethodId : verificationMethodId of issuer
    *  - params.domain                     : Optional domain
    *  - params.challenge                  : Random challenge
+   *  - params.credentialStatusCheck      : Check the status of the credentials on Hypersign blockchain, default is true (only an explicit false turns it off)
    * @returns {Promise<object>}
    */
   async verify(params: {
@@ -198,6 +200,8 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
     holderDidDocSigned?: JSON;
     holderVerificationMethodId: string; // verificationMethodId of holder for authentication
     issuerVerificationMethodId: string; // verificationMethodId of issuer for assertion
+    issuerDidDocuments?: Array<Did>;
+    credentialStatusCheck?: boolean;
   }): Promise<object> {
     if (params.holderDid && params.holderDidDocSigned) {
       throw new Error('HID-SSI-SDK:: Either holderDid or holderDidDocSigned should be provided');
@@ -242,12 +246,14 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
     }
     const { didDocument: holderDID } = resolvedDidDoc;
 
-    const holderDidDoc: Did = holderDID as Did;
+    const holderDidDoc: Did = Utils.assertDidDocumentResolved(holderDID, params.holderDid || holderDID?.id, 'holder');
     const holderPublicKeyId = params.holderVerificationMethodId;
 
-    const holderPublicKeyVerMethod: VerificationMethod = (holderDidDoc.verificationMethod as VerificationMethod[]).find(
-      (x) => x.id == holderPublicKeyId
-    ) as VerificationMethod;
+    const holderPublicKeyVerMethod: VerificationMethod = Utils.findVerificationMethod(
+      holderDidDoc,
+      holderPublicKeyId,
+      'holder'
+    );
 
     const holderController = {
       '@context': DID.CONTROLLER_CONTEXT,
@@ -274,13 +280,19 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
 
     ///---------------------------------------
     /// Issuer
-    const { didDocument: issuerDID } = await this.hsDid.resolve({ did: params.issuerDid });
-    if (issuerDID === null || issuerDID === undefined || Object.keys(issuerDID).length === 0) {
-      throw new Error(`Issuer DID ${issuerDID} is invalid or not registered on the blockchain`);
-    }
-
-    const issuerDidDoc: Did = issuerDID as Did;
-    const issuerDidDocController = issuerDidDoc.controller as string[];
+    // A DID document in params.issuerDidDocuments is used instead of the chain lookup for the DID it belongs to.
+    const hsDid = this.hsDid as HypersignDID;
+    const resolveOnChain = async (did: string) => (await hsDid.resolve({ did })).didDocument;
+    const issuerDidDoc: Did = await Utils.getDidDocument(params.issuerDid, params.issuerDidDocuments, resolveOnChain);
+    // A DID document without a controller is controlled by its own DID only.
+    const controllerProperty = issuerDidDoc.controller as unknown;
+    const issuerDidDocController = (
+      Array.isArray(controllerProperty)
+        ? controllerProperty
+        : controllerProperty
+        ? [controllerProperty]
+        : [issuerDidDoc.id]
+    ) as string[];
     const issuerDidDocControllerVerificationMethod = params.issuerVerificationMethodId.split('#')[0];
 
     if (!issuerDidDocController.includes(issuerDidDocControllerVerificationMethod)) {
@@ -294,13 +306,14 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
     ) as VerificationMethod;
 
     if (issuerPublicKeyVerMethod === null || issuerPublicKeyVerMethod === undefined) {
-      const { didDocument: controllerDidDocT } = await this.hsDid.resolve({
-        did: issuerDidDocControllerVerificationMethod,
-      });
-      const controllerDidDoc: Did = controllerDidDocT as Did;
-      issuerPublicKeyVerMethod = (controllerDidDoc.verificationMethod as VerificationMethod[]).find(
-        (x) => x.id == issuerPublicKeyId
-      ) as VerificationMethod;
+      // The method belongs to the issuer's controller: take it from the controller's DID document.
+      const controllerDidDoc: Did = await Utils.getDidDocument(
+        issuerDidDocControllerVerificationMethod,
+        params.issuerDidDocuments,
+        resolveOnChain,
+        'controller'
+      );
+      issuerPublicKeyVerMethod = Utils.findVerificationMethod(controllerDidDoc, issuerPublicKeyId, 'controller');
     }
 
     const issuerController = {
@@ -333,7 +346,12 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
       suite: [vpSuite_holder, vcSuite_issuer],
       documentLoader,
       unsignedPresentation: false,
+      // vc-js requires a checkStatus function for credentials that have a credentialStatus, so when the check is
+      // turned off this one reports the status as verified without looking it up.
       checkStatus: async function (options) {
+        if (params.credentialStatusCheck === false) {
+          return { verified: true };
+        }
         return await that.vc.checkCredentialStatus({
           credentialId: options.credential.id,
           credential: options.credential,

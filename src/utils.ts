@@ -1,4 +1,4 @@
-import { DidDocument as Did } from '../libs/generated/ssi/did';
+import { DidDocument as Did, VerificationMethod } from '../libs/generated/ssi/did';
 import * as constants from './constants';
 const { encode, decode } = require('base58-universal');
 import { Ed25519VerificationKey2020 } from '@digitalbazaar/ed25519-verification-key-2020';
@@ -102,6 +102,75 @@ export default class Utils {
       };
     }
     return { verified: true };
+  }
+
+  /**
+   * Throws a clear error when `didDocument` is not a usable DID document. Resolving a DID that is not registered on
+   * chain gives an empty document, which would otherwise fail later with "cannot read properties of undefined".
+   */
+  public static assertDidDocumentResolved(didDocument: unknown, did: string | undefined, role = 'issuer'): Did {
+    const doc = didDocument as Did | undefined | null;
+    if (!doc || !Array.isArray(doc.verificationMethod)) {
+      throw new Error(
+        `HID-SSI-SDK:: Error: ${role} DID ${did} could not be resolved: no DID document with a verificationMethod was found on chain or given`
+      );
+    }
+    return doc;
+  }
+
+  /**
+   * Returns the verification method `verificationMethodId` of `didDocument`, or throws a clear error.
+   */
+  public static findVerificationMethod(
+    didDocument: Did,
+    verificationMethodId: string,
+    role = 'issuer'
+  ): VerificationMethod {
+    const verificationMethod = (didDocument.verificationMethod || []).find((x) => x.id == verificationMethodId);
+    if (!verificationMethod) {
+      throw new Error(
+        `HID-SSI-SDK:: Error: verification method ${verificationMethodId} not found in ${role} DID document ${didDocument.id}`
+      );
+    }
+    return verificationMethod;
+  }
+
+  /**
+   * Returns the DID document of `did`: the one with that id in `didDocuments` (supplied by the caller, e.g. for a DID
+   * that is not registered on chain) if there is one, otherwise the one `resolve` finds on chain.
+   */
+  public static async getDidDocument(
+    did: string,
+    didDocuments: Array<Did> | undefined,
+    resolve: (did: string) => Promise<unknown>,
+    role = 'issuer'
+  ): Promise<Did> {
+    const given = (didDocuments || []).find((doc) => doc && doc.id === did);
+    return Utils.assertDidDocumentResolved(given || (await resolve(did)), did, role);
+  }
+
+  /**
+   * Returns the issuer DID document to verify a credential with. A given `issuerDidDocument` is used instead of the
+   * chain lookup; its id must then be `issuerDid` when that is given too, else the credential's issuer.
+   */
+  public static async getIssuerDidDocumentForVerify(
+    params: { credential: { issuer?: unknown }; issuerDid?: string; issuerDidDocument?: Did },
+    resolve: (did: string) => Promise<unknown>
+  ): Promise<Did> {
+    if (params.issuerDidDocument) {
+      const expectedId = params.issuerDid || Utils.getIssuerId(params.credential.issuer);
+      if (params.issuerDidDocument.id !== expectedId) {
+        throw new Error(
+          `HID-SSI-SDK:: Error: params.issuerDidDocument.id ${params.issuerDidDocument.id} does not match ` +
+            `${params.issuerDid ? 'params.issuerDid' : 'the credential issuer'} ${expectedId}`
+        );
+      }
+      return Utils.assertDidDocumentResolved(params.issuerDidDocument, expectedId);
+    }
+    if (!params.issuerDid) {
+      throw new Error('HID-SSI-SDK:: Error: params.issuerDid or params.issuerDidDocument is required to verify credential');
+    }
+    return Utils.assertDidDocumentResolved(await resolve(params.issuerDid), params.issuerDid);
   }
 
   public static checkUrl(url: string) {

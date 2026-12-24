@@ -3,6 +3,7 @@
  * All rights reserved.
  * Author: Hypermine Core Team
  */
+import { DidDocument as Did } from '../../libs/generated/ssi/did';
 import { IVerifiableCredential } from '../credential/ICredential';
 import { IPresentationMethods, IVerifiablePresentation } from './IPresentation';
 import { BabyJubJubSignatureProof2021 } from 'babyjubjubsignature2021';
@@ -85,9 +86,11 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
      *  - params.holderDidDocSigned         : DIDdocument of the subject
      *  - params.holderVerificationMethodId : verificationMethodId of holder
      *  - params.issuerDid                  : DID of the issuer
+     *  - params.issuerDidDocuments         : (Optional) DID documents of the credentials' issuers, used instead of the chain lookup (e.g. for DIDs not registered on chain)
      *  - params.issuerVerificationMethodId : verificationMethodId of issuer
      *  - params.domain                     : Optional domain
      *  - params.challenge                  : Random challenge
+     *  - params.credentialStatusCheck      : Check the status of the full (not selectively disclosed) credentials on Hypersign blockchain, default is true (only an explicit false turns it off)
      * @returns {Promise<object>}
      */
     verify(params: {
@@ -99,6 +102,8 @@ export default class HyperSignBJJVP implements IPresentationMethods, IVerifiable
         holderDidDocSigned?: JSON;
         holderVerificationMethodId: string;
         issuerVerificationMethodId: string;
+        issuerDidDocuments?: Array<Did>;
+        credentialStatusCheck?: boolean;
     }): Promise<object>;
     verifyProof(derivedProofs: any, params: {
         suite: BabyJubJubSignatureProof2021;

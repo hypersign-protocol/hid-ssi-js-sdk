@@ -1,3 +1,4 @@
+import { DidDocument as Did } from '../../libs/generated/ssi/did';
 import { ICredentialMethods, IVerifiableCredential, ICredentialStatus, ISchema, ICredentialProof, IResolveCredential } from './ICredential';
 import { CredentialStatusDocument as CredentialStatus } from '../../libs/generated/ssi/credential_status';
 import { DocumentProof as CredentialProof } from '../../libs/generated/ssi/proof';
@@ -93,14 +94,16 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
      * Verfies signed/issued credential
      * @params
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
-     *  - params.issuerDid              : DID of the issuer
+     *  - params.issuerDid              : DID of the issuer, resolved on chain unless params.issuerDidDocument is given
+     *  - params.issuerDidDocument      : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
      *  - params.verificationMethodId   : Verifcation Method of Issuer
      *  - params.credentialStatusCheck  : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
      */
     verify(params: {
         credential: IVerifiableCredential;
-        issuerDid: string;
+        issuerDid?: string;
+        issuerDidDocument?: Did;
         verificationMethodId: string;
         credentialStatusCheck?: boolean;
     }): Promise<object>;

@@ -1,4 +1,4 @@
-import { DidDocument as Did } from '../libs/generated/ssi/did';
+import { DidDocument as Did, VerificationMethod } from '../libs/generated/ssi/did';
 export default class Utils {
     static getUUID(): Promise<string>;
     /**
@@ -43,6 +43,31 @@ export default class Utils {
         verified: boolean;
         error?: string;
     }>;
+    /**
+     * Throws a clear error when `didDocument` is not a usable DID document. Resolving a DID that is not registered on
+     * chain gives an empty document, which would otherwise fail later with "cannot read properties of undefined".
+     */
+    static assertDidDocumentResolved(didDocument: unknown, did: string | undefined, role?: string): Did;
+    /**
+     * Returns the verification method `verificationMethodId` of `didDocument`, or throws a clear error.
+     */
+    static findVerificationMethod(didDocument: Did, verificationMethodId: string, role?: string): VerificationMethod;
+    /**
+     * Returns the DID document of `did`: the one with that id in `didDocuments` (supplied by the caller, e.g. for a DID
+     * that is not registered on chain) if there is one, otherwise the one `resolve` finds on chain.
+     */
+    static getDidDocument(did: string, didDocuments: Array<Did> | undefined, resolve: (did: string) => Promise<unknown>, role?: string): Promise<Did>;
+    /**
+     * Returns the issuer DID document to verify a credential with. A given `issuerDidDocument` is used instead of the
+     * chain lookup; its id must then be `issuerDid` when that is given too, else the credential's issuer.
+     */
+    static getIssuerDidDocumentForVerify(params: {
+        credential: {
+            issuer?: unknown;
+        };
+        issuerDid?: string;
+        issuerDidDocument?: Did;
+    }, resolve: (did: string) => Promise<unknown>): Promise<Did>;
     static checkUrl(url: string): string;
     static _encodeMbKey(header: any, key: any): string;
     static _decodeMbKey(header: any, key: any): Uint8Array;

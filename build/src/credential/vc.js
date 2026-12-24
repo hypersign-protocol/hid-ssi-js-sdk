@@ -463,7 +463,8 @@ class HypersignVerifiableCredential {
      * Verfies signed/issued credential
      * @params
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
-     *  - params.issuerDid              : DID of the issuer
+     *  - params.issuerDid              : DID of the issuer, resolved on chain unless params.issuerDidDocument is given
+     *  - params.issuerDidDocument      : (Optional) DID document of the issuer, used instead of the chain lookup (e.g. for a DID not registered on chain)
      *  - params.verificationMethodId   : Verifcation Method of Issuer
      *  - params.credentialStatusCheck  : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
@@ -479,13 +480,13 @@ class HypersignVerifiableCredential {
             if (!params.verificationMethodId) {
                 throw new Error('HID-SSI-SDK:: Error: params.verificationMethodId is required to verify credential');
             }
-            if (!params.issuerDid) {
-                throw new Error('HID-SSI-SDK:: Error: params.issuerDid is required to verify credential');
+            if (!params.issuerDid && !params.issuerDidDocument) {
+                throw new Error('HID-SSI-SDK:: Error: params.issuerDid or params.issuerDidDocument is required to verify credential');
             }
-            const { didDocument: issuerDID } = yield this.hsDid.resolve({ did: params.issuerDid });
-            const issuerDidDoc = issuerDID;
+            const issuerDidDoc = yield utils_1.default.getIssuerDidDocumentForVerify(params, (did) => __awaiter(this, void 0, void 0, function* () { return (yield this.hsDid.resolve({ did })).didDocument; }));
+            const issuerDID = issuerDidDoc;
             const publicKeyId = params.verificationMethodId;
-            const publicKeyVerMethod = issuerDidDoc.verificationMethod.find((x) => x.id == publicKeyId);
+            const publicKeyVerMethod = utils_1.default.findVerificationMethod(issuerDidDoc, publicKeyId);
             const assertionController = {
                 '@context': constants_1.DID.CONTROLLER_CONTEXT,
                 id: issuerDidDoc.id,

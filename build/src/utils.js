@@ -141,6 +141,57 @@ class Utils {
             return { verified: true };
         });
     }
+    /**
+     * Throws a clear error when `didDocument` is not a usable DID document. Resolving a DID that is not registered on
+     * chain gives an empty document, which would otherwise fail later with "cannot read properties of undefined".
+     */
+    static assertDidDocumentResolved(didDocument, did, role = 'issuer') {
+        const doc = didDocument;
+        if (!doc || !Array.isArray(doc.verificationMethod)) {
+            throw new Error(`HID-SSI-SDK:: Error: ${role} DID ${did} could not be resolved: no DID document with a verificationMethod was found on chain or given`);
+        }
+        return doc;
+    }
+    /**
+     * Returns the verification method `verificationMethodId` of `didDocument`, or throws a clear error.
+     */
+    static findVerificationMethod(didDocument, verificationMethodId, role = 'issuer') {
+        const verificationMethod = (didDocument.verificationMethod || []).find((x) => x.id == verificationMethodId);
+        if (!verificationMethod) {
+            throw new Error(`HID-SSI-SDK:: Error: verification method ${verificationMethodId} not found in ${role} DID document ${didDocument.id}`);
+        }
+        return verificationMethod;
+    }
+    /**
+     * Returns the DID document of `did`: the one with that id in `didDocuments` (supplied by the caller, e.g. for a DID
+     * that is not registered on chain) if there is one, otherwise the one `resolve` finds on chain.
+     */
+    static getDidDocument(did, didDocuments, resolve, role = 'issuer') {
+        return __awaiter(this, void 0, void 0, function* () {
+            const given = (didDocuments || []).find((doc) => doc && doc.id === did);
+            return Utils.assertDidDocumentResolved(given || (yield resolve(did)), did, role);
+        });
+    }
+    /**
+     * Returns the issuer DID document to verify a credential with. A given `issuerDidDocument` is used instead of the
+     * chain lookup; its id must then be `issuerDid` when that is given too, else the credential's issuer.
+     */
+    static getIssuerDidDocumentForVerify(params, resolve) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (params.issuerDidDocument) {
+                const expectedId = params.issuerDid || Utils.getIssuerId(params.credential.issuer);
+                if (params.issuerDidDocument.id !== expectedId) {
+                    throw new Error(`HID-SSI-SDK:: Error: params.issuerDidDocument.id ${params.issuerDidDocument.id} does not match ` +
+                        `${params.issuerDid ? 'params.issuerDid' : 'the credential issuer'} ${expectedId}`);
+                }
+                return Utils.assertDidDocumentResolved(params.issuerDidDocument, expectedId);
+            }
+            if (!params.issuerDid) {
+                throw new Error('HID-SSI-SDK:: Error: params.issuerDid or params.issuerDidDocument is required to verify credential');
+            }
+            return Utils.assertDidDocumentResolved(yield resolve(params.issuerDid), params.issuerDid);
+        });
+    }
     static checkUrl(url) {
         // TODO: check if the url is a valid url
         if (url.charAt(url.length - 1) === '/') {
