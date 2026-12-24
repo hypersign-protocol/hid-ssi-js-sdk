@@ -514,6 +514,8 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
    *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
    *  - params.issuerDid              : DID of the issuer
    *  - params.verificationMethodId   : Verifcation Method of Issuer
+   *  - params.checkStatus            : Optional, default true. If false, the credential status is not
+   *                                    checked on the blockchain and result.statusResult is not set
    * @returns {Promise<object>}
    */
   public async verify(params: {
@@ -521,6 +523,7 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
     issuerDid?: string;
     issuerDidDocument?: Did;
     verificationMethodId: string;
+    checkStatus?: boolean;
   }): Promise<any> {
     if (!params.credential) {
       throw new Error('HID-SSI-SDK:: params.credential is required to verify credential');
@@ -586,8 +589,10 @@ export default class HypersignBJJVerifiableCredential implements ICredentialMeth
       documentLoader,
     });
 
-    const statusCheck = await thats.checkCredentialStatus({ credentialId: params.credential.id });
-    result.statusResult = statusCheck;
+    if (params.checkStatus !== false) {
+      const statusCheck = await thats.checkCredentialStatus({ credentialId: params.credential.id });
+      result.statusResult = statusCheck;
+    }
 
     return result;
   }
