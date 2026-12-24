@@ -92,6 +92,7 @@ export interface ICredentialMethods {
     credential: IVerifiableCredential;
     issuerDid: string;
     verificationMethodId: string;
+    credentialStatusCheck?: boolean; // default true; false skips the on-chain credential status check
   }): Promise<object>;
 
   updateCredentialStatus(params: {

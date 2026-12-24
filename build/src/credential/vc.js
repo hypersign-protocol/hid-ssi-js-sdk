@@ -470,6 +470,7 @@ class HypersignVerifiableCredential {
      *  - params.credential             : Signed Hypersign credentail document of type IVerifiableCredential
      *  - params.issuerDid              : DID of the issuer
      *  - params.verificationMethodId   : Verifcation Method of Issuer
+     *  - params.credentialStatusCheck  : Check the status of the credential on Hypersign blockchain, default is true (if nothing passed its true only explicit false is false)
      * @returns {Promise<object>}
      */
     verify(params) {
@@ -514,8 +515,10 @@ class HypersignVerifiableCredential {
                 suite,
                 documentLoader,
             });
-            const statusCheck = yield that.checkCredentialStatus({ credentialId: params.credential.id });
-            result.statusResult = statusCheck;
+            if (params.credentialStatusCheck !== false) {
+                const statusCheck = yield that.checkCredentialStatus({ credentialId: params.credential.id });
+                result.statusResult = statusCheck;
+            }
             return result;
         });
     }
