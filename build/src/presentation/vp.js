@@ -257,7 +257,10 @@ class HypersignVerifiablePresentation {
                 unsignedPresentation: false,
                 checkStatus: function (options) {
                     return __awaiter(this, void 0, void 0, function* () {
-                        return yield that.vc.checkCredentialStatus({ credentialId: options.credential.id });
+                        return yield that.vc.checkCredentialStatus({
+                            credentialId: options.credential.id,
+                            credential: options.credential,
+                        });
                     });
                 },
             });
@@ -403,7 +406,10 @@ class HypersignVerifiablePresentation {
                 const that = this;
                 const checkStatus = function (options) {
                     return __awaiter(this, void 0, void 0, function* () {
-                        return yield that.vc.checkCredentialStatus({ credentialId: options.credential.id });
+                        return yield that.vc.checkCredentialStatus({
+                            credentialId: options.credential.id,
+                            credential: options.credential,
+                        });
                     });
                 };
                 let finalResult = {

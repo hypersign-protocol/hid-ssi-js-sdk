@@ -334,7 +334,10 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
       documentLoader,
       unsignedPresentation: false,
       checkStatus: async function (options) {
-        return await that.vc.checkCredentialStatus({ credentialId: options.credential.id });
+        return await that.vc.checkCredentialStatus({
+          credentialId: options.credential.id,
+          credential: options.credential,
+        });
       },
     });
 
@@ -516,7 +519,10 @@ export default class HypersignVerifiablePresentation implements IPresentationMet
       /* eslint-disable */
       const that = this;
       const checkStatus = async function (options) {
-        return await that.vc.checkCredentialStatus({ credentialId: options.credential.id });
+        return await that.vc.checkCredentialStatus({
+          credentialId: options.credential.id,
+          credential: options.credential,
+        });
       };
 
       let finalResult = {

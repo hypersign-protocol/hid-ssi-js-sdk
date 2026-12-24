@@ -140,12 +140,16 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
      * Check status of credential on Hypersign Chain
      * @param
      * - params.credentialId     : Credential Id
-     * @returns {Promise<{ verified: boolean }>}
+     * - params.credential       : *Optional* the credential itself. When passed, the status must also belong to it:
+     *                             registered by its issuer, with the merkle root hash of this exact credential.
+     * @returns {Promise<{ verified: boolean; error?: string }>}
      */
     checkCredentialStatus(params: {
         credentialId: string;
+        credential?: IVerifiableCredential;
     }): Promise<{
         verified: boolean;
+        error?: string;
     }>;
     /**
      * Register credential status on Hypersign Chain

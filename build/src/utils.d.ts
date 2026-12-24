@@ -16,6 +16,33 @@ export default class Utils {
     static toMerklizableCredential<T extends {
         issuer?: unknown;
     }>(credential: T): T;
+    /**
+     * Returns the DID of a credential issuer, whether `issuer` is a string or an object with an `id`.
+     */
+    static getIssuerId(issuer: unknown): string | undefined;
+    /**
+     * Computes the credential merkle root hash registered on chain (credentialMerkleRootHash): the hex encoded
+     * root of the iden3 JSON-LD merkle tree of the credential without its proof.
+     * issue() and the status check at verification time both use this, so they always hash the same document.
+     */
+    static computeCredentialMerkleRootHash(credential: object, documentLoader: unknown): Promise<string>;
+    /**
+     * Checks that a credential status registered on chain really belongs to the given credential.
+     * The chain looks credential statuses up by credential id only, and anyone with a DID can register a status
+     * for an id that is not registered yet. So the status must name the credential's issuer (the chain only
+     * accepts a status signed by its issuer) and carry the merkle root hash of exactly this credential.
+     */
+    static verifyCredentialStatusBinding(credential: {
+        id?: string;
+        issuer?: unknown;
+    }, credentialStatusDocument: {
+        id?: string;
+        issuer?: string;
+        credentialMerkleRootHash?: string;
+    } | undefined, documentLoader: unknown): Promise<{
+        verified: boolean;
+        error?: string;
+    }>;
     static checkUrl(url: string): string;
     static _encodeMbKey(header: any, key: any): string;
     static _decodeMbKey(header: any, key: any): Uint8Array;

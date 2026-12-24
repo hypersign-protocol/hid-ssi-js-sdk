@@ -46,7 +46,6 @@ import { IResolveSchema } from '../schema/ISchema';
 import * as constant from '../constants';
 import HypersignBJJVerifiableCredential from './bjjvc';
 import Web3 from 'web3';
-const { Merklizer } = require('@iden3/js-jsonld-merklization');
 const documentLoader = extendContextLoader(customLoader);
 
 export default class HypersignVerifiableCredential implements ICredentialMethods, IVerifiableCredential {
@@ -495,14 +494,7 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
 
     // generating hash using merkelroot hash
 
-    const merkelizerObj = await Merklizer.merklizeJSONLD(
-      JSON.stringify(Utils.toMerklizableCredential(params.credential)),
-      {
-        documentLoader,
-      }
-    );
-    let credentialHash = await merkelizerObj.mt.root();
-    credentialHash = Buffer.from(credentialHash.bytes).toString('hex');
+    const credentialHash = await Utils.computeCredentialMerkleRootHash(params.credential, documentLoader);
 
     const credentialStatus: CredentialStatus = {
       '@context': [
@@ -640,7 +632,10 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
     });
 
     if (params.credentialStatusCheck !== false) {
-      const statusCheck = await that.checkCredentialStatus({ credentialId: params.credential.id });
+      const statusCheck = await that.checkCredentialStatus({
+        credentialId: params.credential.id,
+        credential: params.credential,
+      });
       result.statusResult = statusCheck;
     }
 
@@ -800,10 +795,15 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
    * Check status of credential on Hypersign Chain
    * @param
    * - params.credentialId     : Credential Id
-   * @returns {Promise<{ verified: boolean }>}
+   * - params.credential       : *Optional* the credential itself. When passed, the status must also belong to it:
+   *                             registered by its issuer, with the merkle root hash of this exact credential.
+   * @returns {Promise<{ verified: boolean; error?: string }>}
    */
 
-  public async checkCredentialStatus(params: { credentialId: string }): Promise<{ verified: boolean }> {
+  public async checkCredentialStatus(params: {
+    credentialId: string;
+    credential?: IVerifiableCredential;
+  }): Promise<{ verified: boolean; error?: string }> {
     if (!params || !params.credentialId)
       throw new Error('HID-SSI-SDK:: Error: params.credentialId is required to resolve credential status');
 
@@ -819,9 +819,17 @@ export default class HypersignVerifiableCredential implements ICredentialMethods
     // const claim: Claim = credentialStatus.claim as Claim;
     const { remarks: statusReason } = credentialStatus.credentialStatusDocument as CredentialStatus;
     let currentStatus;
-    /// TODO:  probably we should also verify the credential HASH by recalculating the hash of the crdential and
-    // matching with credentialHash property.
-    // const { credentialHash } = credentialStatus;
+    if (params.credential) {
+      const binding = await Utils.verifyCredentialStatusBinding(
+        params.credential,
+        credentialStatus.credentialStatusDocument,
+        documentLoader
+      );
+      if (!binding.verified) {
+        console.log('WARN: Credential status does not belong to this credential: ' + binding.error);
+        return binding;
+      }
+    }
     if (!credentialStatus.credentialStatusDocument?.revoked && !credentialStatus.credentialStatusDocument?.suspended) {
       currentStatus = VC.CRED_STATUS_TYPES.LIVE;
     }

@@ -58,7 +58,6 @@ const jsonld_signatures_4 = require("jsonld-signatures");
 const credential_service_1 = __importDefault(require("../ssiApi/services/credential/credential.service"));
 const constant = __importStar(require("../constants"));
 const bjjvc_1 = __importDefault(require("./bjjvc"));
-const { Merklizer } = require('@iden3/js-jsonld-merklization');
 const documentLoader = (0, jsonld_signatures_4.extendContextLoader)(v1_1.default);
 class HypersignVerifiableCredential {
     constructor(params = {}) {
@@ -403,11 +402,7 @@ class HypersignVerifiableCredential {
             /// for that we will call RegisterCredentialStatus RPC
             //  Let us generate credentialHash first
             // generating hash using merkelroot hash
-            const merkelizerObj = yield Merklizer.merklizeJSONLD(JSON.stringify(utils_1.default.toMerklizableCredential(params.credential)), {
-                documentLoader,
-            });
-            let credentialHash = yield merkelizerObj.mt.root();
-            credentialHash = Buffer.from(credentialHash.bytes).toString('hex');
+            const credentialHash = yield utils_1.default.computeCredentialMerkleRootHash(params.credential, documentLoader);
             const credentialStatus = {
                 '@context': [
                     constant.VC.CREDENTIAL_STATUS_CONTEXT,
@@ -516,7 +511,10 @@ class HypersignVerifiableCredential {
                 documentLoader,
             });
             if (params.credentialStatusCheck !== false) {
-                const statusCheck = yield that.checkCredentialStatus({ credentialId: params.credential.id });
+                const statusCheck = yield that.checkCredentialStatus({
+                    credentialId: params.credential.id,
+                    credential: params.credential,
+                });
                 result.statusResult = statusCheck;
             }
             return result;
@@ -646,7 +644,9 @@ class HypersignVerifiableCredential {
      * Check status of credential on Hypersign Chain
      * @param
      * - params.credentialId     : Credential Id
-     * @returns {Promise<{ verified: boolean }>}
+     * - params.credential       : *Optional* the credential itself. When passed, the status must also belong to it:
+     *                             registered by its issuer, with the merkle root hash of this exact credential.
+     * @returns {Promise<{ verified: boolean; error?: string }>}
      */
     checkCredentialStatus(params) {
         var _a, _b;
@@ -665,9 +665,13 @@ class HypersignVerifiableCredential {
             // const claim: Claim = credentialStatus.claim as Claim;
             const { remarks: statusReason } = credentialStatus.credentialStatusDocument;
             let currentStatus;
-            /// TODO:  probably we should also verify the credential HASH by recalculating the hash of the crdential and
-            // matching with credentialHash property.
-            // const { credentialHash } = credentialStatus;
+            if (params.credential) {
+                const binding = yield utils_1.default.verifyCredentialStatusBinding(params.credential, credentialStatus.credentialStatusDocument, documentLoader);
+                if (!binding.verified) {
+                    console.log('WARN: Credential status does not belong to this credential: ' + binding.error);
+                    return binding;
+                }
+            }
             if (!((_a = credentialStatus.credentialStatusDocument) === null || _a === void 0 ? void 0 : _a.revoked) && !((_b = credentialStatus.credentialStatusDocument) === null || _b === void 0 ? void 0 : _b.suspended)) {
                 currentStatus = constants_1.VC.CRED_STATUS_TYPES.LIVE;
             }

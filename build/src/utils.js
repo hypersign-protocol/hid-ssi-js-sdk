@@ -31,10 +31,23 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 const constants = __importStar(require("./constants"));
 const { encode, decode } = require('base58-universal');
 const ed25519_verification_key_2020_1 = require("@digitalbazaar/ed25519-verification-key-2020");
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { Merklizer } = require('@iden3/js-jsonld-merklization');
 class Utils {
     static getUUID() {
         return __awaiter(this, void 0, void 0, function* () {
@@ -56,18 +69,77 @@ class Utils {
      * The returned copy is only for hashing: never sign or share it.
      */
     static toMerklizableCredential(credential) {
-        const { issuer } = credential;
-        let issuerId;
-        if (typeof issuer === 'string') {
-            issuerId = issuer;
-        }
-        else if (issuer && typeof issuer === 'object') {
-            issuerId = issuer.id;
-        }
+        const issuerId = Utils.getIssuerId(credential.issuer);
         if (!issuerId) {
             return credential;
         }
         return Object.assign(Object.assign({}, credential), { issuer: { '@value': issuerId } });
+    }
+    /**
+     * Returns the DID of a credential issuer, whether `issuer` is a string or an object with an `id`.
+     */
+    static getIssuerId(issuer) {
+        if (typeof issuer === 'string') {
+            return issuer;
+        }
+        if (issuer && typeof issuer === 'object') {
+            return issuer.id;
+        }
+        return undefined;
+    }
+    /**
+     * Computes the credential merkle root hash registered on chain (credentialMerkleRootHash): the hex encoded
+     * root of the iden3 JSON-LD merkle tree of the credential without its proof.
+     * issue() and the status check at verification time both use this, so they always hash the same document.
+     */
+    static computeCredentialMerkleRootHash(credential, documentLoader) {
+        return __awaiter(this, void 0, void 0, function* () {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const _a = credential, { proof } = _a, unsignedCredential = __rest(_a, ["proof"]);
+            const merklized = yield Merklizer.merklizeJSONLD(JSON.stringify(Utils.toMerklizableCredential(unsignedCredential)), { documentLoader });
+            const root = yield merklized.mt.root();
+            return Buffer.from(root.bytes).toString('hex');
+        });
+    }
+    /**
+     * Checks that a credential status registered on chain really belongs to the given credential.
+     * The chain looks credential statuses up by credential id only, and anyone with a DID can register a status
+     * for an id that is not registered yet. So the status must name the credential's issuer (the chain only
+     * accepts a status signed by its issuer) and carry the merkle root hash of exactly this credential.
+     */
+    static verifyCredentialStatusBinding(credential, credentialStatusDocument, documentLoader) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (!credentialStatusDocument) {
+                return { verified: false, error: 'credential status is not registered on chain' };
+            }
+            if (credentialStatusDocument.id !== credential.id) {
+                return {
+                    verified: false,
+                    error: `credential status id ${credentialStatusDocument.id} does not match credential id ${credential.id}`,
+                };
+            }
+            const issuerId = Utils.getIssuerId(credential.issuer);
+            if (!issuerId || credentialStatusDocument.issuer !== issuerId) {
+                return {
+                    verified: false,
+                    error: `credential status was registered by ${credentialStatusDocument.issuer}, not by the credential issuer ${issuerId}`,
+                };
+            }
+            let credentialMerkleRootHash;
+            try {
+                credentialMerkleRootHash = yield Utils.computeCredentialMerkleRootHash(credential, documentLoader);
+            }
+            catch (e) {
+                return { verified: false, error: 'could not compute the credential merkle root hash: ' + e.message };
+            }
+            if (credentialMerkleRootHash !== credentialStatusDocument.credentialMerkleRootHash) {
+                return {
+                    verified: false,
+                    error: 'credential merkle root hash does not match the one registered on chain: the credential was not attested by its issuer',
+                };
+            }
+            return { verified: true };
+        });
     }
     static checkUrl(url) {
         // TODO: check if the url is a valid url
